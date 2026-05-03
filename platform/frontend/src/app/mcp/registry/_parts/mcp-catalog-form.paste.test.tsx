@@ -1,4 +1,5 @@
 import { createEvent, fireEvent, render, screen } from "@testing-library/react";
+import type { PropsWithChildren } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { McpCatalogForm } from "./mcp-catalog-form";
 
@@ -62,7 +63,9 @@ vi.mock("@/components/agent-labels", () => ({
 }));
 
 vi.mock("@/components/visibility-selector", () => ({
-  VisibilitySelector: ({ children }: any) => <div data-testid="visibility-selector">{children}</div>,
+  VisibilitySelector: ({ children }: PropsWithChildren) => (
+    <div data-testid="visibility-selector">{children}</div>
+  ),
 }));
 
 describe("McpCatalogForm paste handling", () => {
@@ -107,7 +110,7 @@ describe("McpCatalogForm paste handling", () => {
           },
           scope: "personal",
           teams: [],
-        } as any}
+        } as never}
       />
     );
   };
@@ -115,8 +118,7 @@ describe("McpCatalogForm paste handling", () => {
   it("converts pasted array in arguments field to newline separated strings", () => {
     renderForm();
     const argsInput = screen.getByLabelText("Arguments (one per line)");
-    
-    // Create paste event
+
     fireEvent.paste(argsInput, {
       clipboardData: {
         getData: () => '["--arg1", "--arg2", "val"]'
@@ -270,7 +272,6 @@ describe("McpCatalogForm paste handling", () => {
       }
     });
 
-    // value should not be modified by the paste handler
     expect(commandInput).toHaveValue("");
   });
 

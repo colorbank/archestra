@@ -285,7 +285,6 @@ export function McpCatalogForm({
         return undefined;
       };
 
-      // 1. Handle direct array paste into Arguments field (as requested in #3859)
       if (
         Array.isArray(parsed) &&
         e.currentTarget.name === "localConfig.arguments"
@@ -298,31 +297,30 @@ export function McpCatalogForm({
         return;
       }
 
-      // 2. Handle full MCP config objects
       if (typeof parsed === "object" && parsed !== null) {
-        // Helper to find the first object that looks like an MCP config
-        const findMcpConfig = (obj: any): any => {
+        const findMcpConfig = (obj: unknown): Record<string, unknown> | null => {
           if (!obj || typeof obj !== "object") return null;
+          const candidate = obj as Record<string, unknown>;
           if (
-            obj.command ||
-            obj.Command ||
-            obj.args ||
-            obj.Args ||
-            obj.arguments ||
-            obj.Arguments ||
-            obj.env ||
-            obj.envs ||
-            obj.Env ||
-            obj.Envs ||
-            obj.transport ||
-            obj.transportType ||
-            obj.type ||
-            obj.Type
+            candidate.command ||
+            candidate.Command ||
+            candidate.args ||
+            candidate.Args ||
+            candidate.arguments ||
+            candidate.Arguments ||
+            candidate.env ||
+            candidate.envs ||
+            candidate.Env ||
+            candidate.Envs ||
+            candidate.transport ||
+            candidate.transportType ||
+            candidate.type ||
+            candidate.Type
           ) {
-            return obj;
+            return candidate;
           }
 
-          for (const value of Object.values(obj)) {
+          for (const value of Object.values(candidate)) {
             const found = findMcpConfig(value);
             if (found) return found;
           }
@@ -403,7 +401,6 @@ export function McpCatalogForm({
           applied = true;
         }
 
-        // Support transport aliases from common MCP config formats.
         const transportValue = getFirstValue(configToApply, [
           "transport",
           "transportType",
@@ -429,12 +426,10 @@ export function McpCatalogForm({
         }
 
         if (applied) {
-          // Prevent raw JSON text from being inserted into the focused input.
           e.preventDefault();
         }
       }
     } catch {
-      // Ignore invalid JSON and allow default paste
     }
   };
 
