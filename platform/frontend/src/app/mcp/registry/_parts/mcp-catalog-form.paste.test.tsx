@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { McpCatalogForm } from "./mcp-catalog-form";
 
@@ -175,22 +175,66 @@ describe("McpCatalogForm paste handling", () => {
   });
 
   it("replaces environment variables and handles transportType", () => {
-    // Initial render would have some values, we'll check if paste overrides them
     renderForm();
     const commandInput = screen.getByLabelText(/Command/i);
-    
+
     const config = {
       transport: "http",
       env: {
-        NEW_VAR: "new_value"
-      }
+        NEW_VAR: "new_value",
+      },
     };
 
     fireEvent.paste(commandInput, {
       clipboardData: {
-        getData: () => JSON.stringify(config)
-      }
+        getData: () => JSON.stringify(config),
+      },
     });
+
+    expect(
+      screen.getByRole("radio", { name: /Streamable HTTP \(default\)/i }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByDisplayValue("NEW_VAR")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("new_value")).toBeInTheDocument();
+  });
+
+  it("supports transport type aliases from config payload", () => {
+    renderForm();
+    const commandInput = screen.getByLabelText("Command");
+
+    fireEvent.paste(commandInput, {
+      clipboardData: {
+        getData: () =>
+          JSON.stringify({
+            Type: "http",
+          }),
+      },
+    });
+
+    expect(
+      screen.getByRole("radio", { name: /Streamable HTTP \(default\)/i }),
+    ).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("prevents default paste when config is successfully applied", () => {
+    renderForm();
+    const nameInput = screen.getByLabelText(/Name/i);
+
+    const pasteEvent = createEvent.paste(nameInput, {
+      clipboardData: {
+        getData: () =>
+          JSON.stringify({
+            name: "Pasted Name",
+            command: "node",
+            args: ["script.js"],
+          }),
+      },
+    });
+    pasteEvent.preventDefault = vi.fn();
+
+    fireEvent(nameInput, pasteEvent);
+
+    expect(pasteEvent.preventDefault).toHaveBeenCalled();
   });
 
   it("handles deeply nested configuration objects", () => {
@@ -272,5 +316,84 @@ describe("McpCatalogForm paste handling", () => {
 
     expect(commandInput).toHaveValue("docker");
     expect(screen.getByLabelText("Arguments (one per line)")).toHaveValue("run\nmcp-server");
+  });
+
+  it("supports command/arguments/environment aliases and stringifies values", () => {
+    renderForm();
+    const commandInput = screen.getByLabelText("Command");
+
+    fireEvent.paste(commandInput, {
+      clipboardData: {
+        getData: () =>
+          JSON.stringify({
+            Command: "uvx",
+            Arguments: ["mcp-server", 42, true],
+            Envs: {
+              RETRIES: 3,
+              ENABLED: false,
+            },
+          }),
+      },
+    });
+
+    expect(commandInput).toHaveValue("uvx");
+    expect(screen.getByLabelText("Arguments (one per line)")).toHaveValue(
+      "mcp-server\n42\ntrue",
+    );
+    expect(screen.getByDisplayValue("RETRIES")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("3")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("ENABLED")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("false")).toBeInTheDocument();
+  });
+
+  it("maps stdio transport from pasted config", () => {
+    renderForm();
+    const commandInput = screen.getByLabelText("Command");
+
+    fireEvent.paste(commandInput, {
+      clipboardData: {
+        getData: () => JSON.stringify({ transportType: "stdio" }),
+      },
+    });
+
+    expect(screen.getByRole("radio", { name: /stdio/i })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("does not intercept JSON without MCP-like fields", () => {
+    renderForm();
+    const commandInput = screen.getByLabelText("Command");
+
+    const pasteEvent = createEvent.paste(commandInput, {
+      clipboardData: {
+        getData: () => JSON.stringify({ foo: "bar", nested: { a: 1 } }),
+      },
+    });
+    pasteEvent.preventDefault = vi.fn();
+
+    fireEvent(commandInput, pasteEvent);
+
+    expect(pasteEvent.preventDefault).not.toHaveBeenCalled();
+    expect(commandInput).toHaveValue("");
+  });
+
+  it("does not apply array paste when target is not Arguments field", () => {
+    renderForm();
+    const commandInput = screen.getByLabelText("Command");
+
+    const pasteEvent = createEvent.paste(commandInput, {
+      clipboardData: {
+        getData: () => '["--x", "--y"]',
+      },
+    });
+    pasteEvent.preventDefault = vi.fn();
+
+    fireEvent(commandInput, pasteEvent);
+
+    expect(pasteEvent.preventDefault).not.toHaveBeenCalled();
+    expect(commandInput).toHaveValue("");
+    expect(screen.getByLabelText("Arguments (one per line)")).toHaveValue("");
   });
 });

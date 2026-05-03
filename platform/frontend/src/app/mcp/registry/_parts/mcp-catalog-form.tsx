@@ -278,6 +278,13 @@ export function McpCatalogForm({
     try {
       const parsed = JSON.parse(text);
 
+      const getFirstValue = (obj: Record<string, unknown>, keys: string[]) => {
+        for (const key of keys) {
+          if (key in obj) return obj[key];
+        }
+        return undefined;
+      };
+
       // 1. Handle direct array paste into Arguments field (as requested in #3859)
       if (
         Array.isArray(parsed) &&
@@ -296,7 +303,24 @@ export function McpCatalogForm({
         // Helper to find the first object that looks like an MCP config
         const findMcpConfig = (obj: any): any => {
           if (!obj || typeof obj !== "object") return null;
-          if (obj.command || obj.args || obj.env) return obj;
+          if (
+            obj.command ||
+            obj.Command ||
+            obj.args ||
+            obj.Args ||
+            obj.arguments ||
+            obj.Arguments ||
+            obj.env ||
+            obj.envs ||
+            obj.Env ||
+            obj.Envs ||
+            obj.transport ||
+            obj.transportType ||
+            obj.type ||
+            obj.Type
+          ) {
+            return obj;
+          }
 
           for (const value of Object.values(obj)) {
             const found = findMcpConfig(value);
@@ -329,28 +353,41 @@ export function McpCatalogForm({
           applied = true;
         }
 
-        if (
-          configToApply.command &&
-          typeof configToApply.command === "string"
-        ) {
-          form.setValue("localConfig.command", configToApply.command, {
+        const commandValue = getFirstValue(configToApply, [
+          "command",
+          "Command",
+        ]);
+        if (typeof commandValue === "string") {
+          form.setValue("localConfig.command", commandValue, {
             shouldDirty: true,
             shouldValidate: true,
           });
           applied = true;
         }
 
-        if (configToApply.args && Array.isArray(configToApply.args)) {
+        const argsValue = getFirstValue(configToApply, [
+          "args",
+          "Args",
+          "arguments",
+          "Arguments",
+        ]);
+        if (Array.isArray(argsValue)) {
           form.setValue(
             "localConfig.arguments",
-            configToApply.args.map(String).join("\n"),
+            argsValue.map(String).join("\n"),
             { shouldDirty: true, shouldValidate: true },
           );
           applied = true;
         }
 
-        if (configToApply.env && typeof configToApply.env === "object") {
-          const newEnv = Object.entries(configToApply.env).map(([key, value]) => ({
+        const envValue = getFirstValue(configToApply, [
+          "env",
+          "envs",
+          "Env",
+          "Envs",
+        ]);
+        if (envValue && typeof envValue === "object" && !Array.isArray(envValue)) {
+          const newEnv = Object.entries(envValue).map(([key, value]) => ({
             key,
             value: String(value),
             type: "plain_text" as const,
@@ -366,10 +403,25 @@ export function McpCatalogForm({
           applied = true;
         }
 
-        // Support for Transport Type
-        const transportType = configToApply.transport || configToApply.transportType;
-        if (transportType === "stdio" || transportType === "http") {
-          form.setValue("localConfig.transportType", transportType, {
+        // Support transport aliases from common MCP config formats.
+        const transportValue = getFirstValue(configToApply, [
+          "transport",
+          "transportType",
+          "type",
+          "Type",
+        ]);
+        let normalizedTransportType: "stdio" | "streamable-http" | undefined;
+        if (transportValue === "stdio") {
+          normalizedTransportType = "stdio";
+        } else if (
+          transportValue === "http" ||
+          transportValue === "streamable-http"
+        ) {
+          normalizedTransportType = "streamable-http";
+        }
+
+        if (normalizedTransportType) {
+          form.setValue("localConfig.transportType", normalizedTransportType, {
             shouldDirty: true,
             shouldValidate: true,
           });
@@ -377,14 +429,8 @@ export function McpCatalogForm({
         }
 
         if (applied) {
-          // Only prevent default for command/arguments fields to avoid messy JSON in them.
-          // For Name and Description, let the text be pasted as well.
-          if (
-            e.currentTarget.name === "localConfig.command" ||
-            e.currentTarget.name === "localConfig.arguments"
-          ) {
-            e.preventDefault();
-          }
+          // Prevent raw JSON text from being inserted into the focused input.
+          e.preventDefault();
         }
       }
     } catch {
